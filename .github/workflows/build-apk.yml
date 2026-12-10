@@ -38,7 +38,7 @@ jobs:
       - name: Build APK
         run: |
           cd "$PROJECT_DIR"
-          gradle assembleDebug
+          gradle assembleDebug -Pkotlin.jvmTarget=17 -Dorg.gradle.java.home="$JAVA_HOME_17_X64"
 
       - name: Save APK
         uses: actions/upload-artifact@v4
