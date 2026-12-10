@@ -38,7 +38,13 @@ jobs:
       - name: Build APK
         run: |
           cd "$PROJECT_DIR"
-          gradle assembleDebug -Pkotlin.jvmTarget=17 -Dorg.gradle.java.home="$JAVA_HOME_17_X64"
+          find . -type f \( -name "*.gradle" -o -name "*.gradle.kts" \) -exec sed -i \
+            -e 's/VERSION_1_8/VERSION_17/g' \
+            -e 's/jvmTarget\s*=\s*["'\'']\?1\.8["'\'']\?/jvmTarget = "17"/g' \
+            -e 's/sourceCompatibility\s*=\s*JavaVersion\.VERSION_1_8/sourceCompatibility = JavaVersion.VERSION_17/g' \
+            -e 's/targetCompatibility\s*=\s*JavaVersion\.VERSION_1_8/targetCompatibility = JavaVersion.VERSION_17/g' \
+            {} +
+          gradle assembleDebug --no-daemon
 
       - name: Save APK
         uses: actions/upload-artifact@v4
