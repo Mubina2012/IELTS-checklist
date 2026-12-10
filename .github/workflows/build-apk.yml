@@ -66,12 +66,17 @@ jobs:
           cat <<'EOF' > /tmp/force-java17.gradle
           allprojects {
               tasks.withType(JavaCompile).configureEach {
-                  sourceCompatibility = JavaVersion.VERSION_17.toString()
-                  targetCompatibility = JavaVersion.VERSION_17.toString()
+                  sourceCompatibility = "17"
+                  targetCompatibility = "17"
               }
-              tasks.withType(org.jetbrains.kotlin.gradle.tasks.KotlinCompile).configureEach {
-                  kotlinOptions {
-                      jvmTarget = "17"
+              tasks.matching { it.javaClass.name.contains("KotlinCompile") }.configureEach {
+                  try {
+                      kotlinOptions.jvmTarget = "17"
+                  } catch (Throwable ignored) {
+                  }
+                  try {
+                      compilerOptions.jvmTarget.set(org.jetbrains.kotlin.gradle.dsl.JvmTarget.JVM_17)
+                  } catch (Throwable ignored) {
                   }
               }
           }
