@@ -69,14 +69,9 @@ jobs:
                   sourceCompatibility = "17"
                   targetCompatibility = "17"
               }
-              tasks.matching { it.javaClass.name.contains("KotlinCompile") }.configureEach {
-                  try {
-                      kotlinOptions.jvmTarget = "17"
-                  } catch (Throwable ignored) {
-                  }
-                  try {
-                      compilerOptions.jvmTarget.set(org.jetbrains.kotlin.gradle.dsl.JvmTarget.JVM_17)
-                  } catch (Throwable ignored) {
+              tasks.configureEach { task ->
+                  if (task.name.toLowerCase().contains("kotlin") && task.hasProperty("kotlinOptions")) {
+                      task.kotlinOptions.jvmTarget = "17"
                   }
               }
           }
