@@ -48,30 +48,28 @@ jobs:
           PROJECT_DIR=$(dirname "$GRADLE_FILE")
           echo "PROJECT_DIR=$PROJECT_DIR" >> "$GITHUB_ENV"
 
-          python3 - <<'PY'
-          import pathlib, re
-
-          root = pathlib.Path(".")
-          for path in list(root.rglob("*.gradle")) + list(root.rglob("*.gradle.kts")):
-              text = path.read_text(encoding="utf-8", errors="ignore")
-              orig = text
-              text = text.replace("JavaVersion.VERSION_1_8", "JavaVersion.VERSION_17")
-              text = text.replace("VERSION_1_8", "VERSION_17")
-              text = re.sub(r'(jvmTarget\s*=?\s*["\']?)1\.8(["\']?)', r'\g<1>17\g<2>', text)
-              text = re.sub(r'(["\'])1\.8(["\'])', r'\g<1>17\g<2>', text)
-              if text != orig:
-                  path.write_text(text, encoding="utf-8")
-          PY
-
           cat <<'EOF' > /tmp/force-java17.gradle
-          allprojects {
-              tasks.withType(JavaCompile).configureEach {
-                  sourceCompatibility = "17"
-                  targetCompatibility = "17"
+          gradle.afterProject { project ->
+              project.tasks.withType(JavaCompile).configureEach { t ->
+                  t.sourceCompatibility = "17"
+                  t.targetCompatibility = "17"
+                  try {
+                      t.options.release.set(17)
+                  } catch (Throwable ignored) {
+                  }
               }
-              tasks.configureEach { task ->
-                  if (task.name.toLowerCase().contains("kotlin") && task.hasProperty("kotlinOptions")) {
-                      task.kotlinOptions.jvmTarget = "17"
+              project.tasks.configureEach { t ->
+                  if (t.name.toLowerCase().contains("kotlin")) {
+                      if (t.hasProperty("kotlinOptions")) {
+                          t.kotlinOptions.jvmTarget = "17"
+                      }
+                      if (t.hasProperty("compilerOptions")) {
+                          try {
+                              def jvmTargetClass = Class.forName("org.jetbrains.kotlin.gradle.dsl.JvmTarget")
+                              t.compilerOptions.jvmTarget.set(Enum.valueOf(jvmTargetClass, "JVM_17"))
+                          } catch (Throwable ignored) {
+                          }
+                      }
                   }
               }
           }
