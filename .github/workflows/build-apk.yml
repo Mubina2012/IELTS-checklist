@@ -10,10 +10,10 @@ jobs:
     runs-on: ubuntu-latest
 
     steps:
-      - name: Get project files
+      - name: Checkout repository
         uses: actions/checkout@v4
 
-      - name: Set up Java
+      - name: Set up Java 17
         uses: actions/setup-java@v4
         with:
           distribution: temurin
@@ -27,26 +27,51 @@ jobs:
       - name: Set up Android SDK
         uses: android-actions/setup-android@v4
 
-      - name: Extract project ZIP
+      - name: Extract ZIP and align JVM target to 17
+        shell: bash
         run: |
-          mkdir extracted
+          set -e
+          mkdir -p extracted
           ZIP_FILE=$(find . -maxdepth 1 -name '*.zip' | head -n 1)
+          if [ -z "$ZIP_FILE" ]; then
+            echo "ZIP fayl topilmadi!"
+            exit 1
+          fi
           unzip -q "$ZIP_FILE" -d extracted
-          PROJECT_DIR=$(dirname "$(find extracted -name settings.gradle.kts -o -name settings.gradle | head -n 1)")
+
+          GRADLE_FILE=$(find extracted -maxdepth 4 \( -name "settings.gradle.kts" -o -name "settings.gradle" \) | head -n 1)
+          if [ -z "$GRADLE_FILE" ]; then
+            echo "settings.gradle fayl topilmadi!"
+            exit 1
+          fi
+
+          PROJECT_DIR=$(dirname "$GRADLE_FILE")
           echo "PROJECT_DIR=$PROJECT_DIR" >> "$GITHUB_ENV"
 
-      - name: Build APK
+          python3 - <<'PY'
+          import pathlib, re
+
+          root = pathlib.Path(".")
+          for path in list(root.rglob("*.gradle")) + list(root.rglob("*.gradle.kts")):
+              text = path.read_text(encoding="utf-8", errors="ignore")
+              orig = text
+              text = text.replace("JavaVersion.VERSION_1_8", "JavaVersion.VERSION_17")
+              text = re.sub(r'jvmTarget\s*=\s*["\']1\.8["\']', 'jvmTarget = "17"', text)
+              text = re.sub(r'jvmTarget\.set\(["\']1\.8["\']\)', 'jvmTarget.set("17")', text)
+              if text != orig:
+                  path.write_text(text, encoding="utf-8")
+          PY
+
+      - name: Build Debug APK
+        shell: bash
         run: |
-          cd "$PROJECT_DIR"
-          find . -type f \( -name "*.gradle" -o -name "*.gradle.kts" \) -exec sed -i \
-            -e 's/VERSION_1_8/VERSION_17/g' \
-            -e 's/jvmTarget\s*=\s*["'\'']\?1\.8["'\'']\?/jvmTarget = "17"/g' \
-            -e 's/sourceCompatibility\s*=\s*JavaVersion\.VERSION_1_8/sourceCompatibility = JavaVersion.VERSION_17/g' \
-            -e 's/targetCompatibility\s*=\s*JavaVersion\.VERSION_1_8/targetCompatibility = JavaVersion.VERSION_17/g' \
-            {} +
+          set -e
+          cd "${{ env.PROJECT_DIR }}"
           gradle assembleDebug --no-daemon
 
-      - name: Save APK
+      - name: Upload APK artifact
         uses: actions/upload-artifact@v4
         with:
           name: IELTS-Checklist-APK
+          path: ${{ env.PROJECT_DIR }}/app/build/outputs/apk/debug/*.apk
+          if-no-files-found: error
