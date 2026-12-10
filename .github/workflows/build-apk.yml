@@ -27,7 +27,7 @@ jobs:
       - name: Set up Android SDK
         uses: android-actions/setup-android@v4
 
-      - name: Extract ZIP and align JVM target to 17
+      - name: Extract ZIP and prepare Java 17 init script
         shell: bash
         run: |
           set -e
@@ -56,18 +56,33 @@ jobs:
               text = path.read_text(encoding="utf-8", errors="ignore")
               orig = text
               text = text.replace("JavaVersion.VERSION_1_8", "JavaVersion.VERSION_17")
-              text = re.sub(r'jvmTarget\s*=\s*["\']1\.8["\']', 'jvmTarget = "17"', text)
-              text = re.sub(r'jvmTarget\.set\(["\']1\.8["\']\)', 'jvmTarget.set("17")', text)
+              text = text.replace("VERSION_1_8", "VERSION_17")
+              text = re.sub(r'(jvmTarget\s*=?\s*["\']?)1\.8(["\']?)', r'\g<1>17\g<2>', text)
+              text = re.sub(r'(["\'])1\.8(["\'])', r'\g<1>17\g<2>', text)
               if text != orig:
                   path.write_text(text, encoding="utf-8")
           PY
+
+          cat <<'EOF' > /tmp/force-java17.gradle
+          allprojects {
+              tasks.withType(JavaCompile).configureEach {
+                  sourceCompatibility = JavaVersion.VERSION_17.toString()
+                  targetCompatibility = JavaVersion.VERSION_17.toString()
+              }
+              tasks.withType(org.jetbrains.kotlin.gradle.tasks.KotlinCompile).configureEach {
+                  kotlinOptions {
+                      jvmTarget = "17"
+                  }
+              }
+          }
+          EOF
 
       - name: Build Debug APK
         shell: bash
         run: |
           set -e
           cd "${{ env.PROJECT_DIR }}"
-          gradle assembleDebug --no-daemon
+          gradle assembleDebug --init-script /tmp/force-java17.gradle --no-daemon
 
       - name: Upload APK artifact
         uses: actions/upload-artifact@v4
